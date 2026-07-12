@@ -17,7 +17,8 @@ function sessionSub(s) {
   }
   const played = s.rounds.filter((r) => r.matches.every((m) => m.scoreA != null)).length;
   const state = s.status === 'done' ? 'finished' : `round ${Math.min(s.rounds.length, s.settings.plannedRounds)}/${s.settings.plannedRounds}`;
-  return `${plural(s.players.length, 'player')} · ${state} · ${fmtDate(s.createdAt)}${s.status === 'done' ? '' : ` · ${played} played`}`;
+  const entity = s.settings.partnerMode === 'fixed' ? 'team' : 'player';
+  return `${plural(s.players.length, entity)} · ${state} · ${fmtDate(s.createdAt)}${s.status === 'done' ? '' : ` · ${played} played`}`;
 }
 
 function sessionRow(s) {

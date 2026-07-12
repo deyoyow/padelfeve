@@ -9,7 +9,7 @@ import {
 } from '../engine/tournament.js';
 import {
   header, bottomNav, scoreSheet, confirmSheet, promptSheet,
-  stepper, settingRow, toast,
+  stepper, settingRow, toast, shareText,
 } from './components.js';
 
 const viewState = new Map();
@@ -239,6 +239,17 @@ function finishTournament(session) {
   updateSession(session.id, (s) => { s.status = 'done'; s.finishedAt = Date.now(); });
 }
 
+function shareResult(session) {
+  const name = tName(session);
+  const { champion, runnerUp, third } = podium(session);
+  const lines = [
+    champion && `🥇 ${name(champion)}`,
+    runnerUp && `🥈 ${name(runnerUp)}`,
+    third && `🥉 ${name(third)}`,
+  ].filter(Boolean);
+  shareText(`🏆 ${session.name} — final result\n\n${lines.join('\n')}\n\n— scored with PadelFeve`);
+}
+
 // ------------------------------------------------------------------ teams
 
 function teamsTab(session) {
@@ -308,6 +319,7 @@ function tournamentPodium(session) {
         h('div', { class: 'rk' }, String(i + 4)),
         h('div', { class: 'nm' }, r.team.name, h('small', null, `${r.group.name} · ${r.w}W ${r.d}D ${r.l}L`)),
         h('div', { class: 'pts' }, String(r.pts), h('small', null, 'pts')))) : []),
+      h('button', { class: 'btn', onclick: () => shareResult(session) }, ic('arrowR', 19), 'Share result'),
       h('div', { class: 'btn-row', style: { marginTop: '8px' } },
         h('button', { class: 'btn ghost', onclick: () => updateSession(session.id, (s) => { s.status = 'live'; }) }, 'Reopen'),
         h('button', { class: 'btn primary', onclick: () => { location.hash = ''; } }, 'Done'))));

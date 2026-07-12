@@ -175,6 +175,14 @@ svg.ic { display: block; }
 .chip .rm { display: flex; color: var(--faint); margin-right: -4px; padding: 4px; }
 .chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
 
+/* mixed-pairs group markers: cyan = group A, gold = group B */
+.gdot { width: 9px; height: 9px; border-radius: 50%; background: var(--faint); flex: none; display: inline-block; }
+.grp-a .gdot { background: var(--cyan); }
+.grp-b .gdot { background: var(--gold); }
+.grp-tap { display: inline-flex; align-items: center; gap: 7px; font: inherit; color: inherit; }
+.plist-row .av .gdot { position: absolute; right: -2px; bottom: -2px; border: 2px solid var(--card); width: 12px; height: 12px; }
+.plist-row .av { position: relative; }
+
 .badge {
   display: inline-flex; align-items: center; gap: 5px;
   padding: 3px 10px;

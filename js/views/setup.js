@@ -21,7 +21,9 @@ export function setupView(mode) {
 
 // ---------------------------------------------------- shared: name roster
 
-function rosterEditor({ placeholder, names, onChange, min, entity }) {
+// groups (optional): parallel array of 'a'|'b' — tapping a chip's name
+// toggles its group (used for mixed pairs).
+function rosterEditor({ placeholder, names, groups, onChange, min, entity }) {
   const wrap = h('div', { class: 'stack' });
   const render = () => {
     const input = h('input', {
@@ -33,6 +35,11 @@ function rosterEditor({ placeholder, names, onChange, min, entity }) {
       if (!name) return;
       if (names.some((n) => n.toLowerCase() === name.toLowerCase())) { toast('That name is already in'); return; }
       names.push(name);
+      if (groups) {
+        // Balance the groups as people are typed in.
+        const a = groups.filter((g) => g === 'a').length;
+        groups.push(a <= groups.length - a ? 'a' : 'b');
+      }
       onChange();
       render();
       // Keep the typing flow going. onChange re-renders the whole step, so
@@ -46,8 +53,15 @@ function rosterEditor({ placeholder, names, onChange, min, entity }) {
         h('button', { class: 'btn', onclick: add, 'aria-label': 'Add' }, ic('plus', 22))),
       names.length
         ? h('div', { class: 'chip-row' },
-            names.map((n, i) => h('span', { class: 'chip' }, n,
-              h('button', { class: 'rm', 'aria-label': `Remove ${n}`, onclick: () => { names.splice(i, 1); onChange(); render(); } }, ic('x', 16)))))
+            names.map((n, i) => h('span', { class: 'chip' + (groups ? ` grp-${groups[i]}` : '') },
+              groups
+                ? h('button', {
+                    class: 'grp-tap',
+                    'aria-label': `${n}: switch group`,
+                    onclick: () => { groups[i] = groups[i] === 'a' ? 'b' : 'a'; onChange(); render(); },
+                  }, h('span', { class: 'gdot' }), n)
+                : n,
+              h('button', { class: 'rm', 'aria-label': `Remove ${n}`, onclick: () => { names.splice(i, 1); if (groups) groups.splice(i, 1); onChange(); render(); } }, ic('x', 16)))))
         : h('div', { class: 'empty' }, ic('users', 30), `Add at least ${plural(min, entity)} to get going`),
     );
   };
@@ -57,10 +71,23 @@ function rosterEditor({ placeholder, names, onChange, min, entity }) {
 
 // -------------------------------------------------- americano / mexicano
 
+const PARTNER_MODES = [
+  { value: 'rotating', label: 'Rotating' },
+  { value: 'mixed', label: 'Mixed pairs' },
+  { value: 'fixed', label: 'Fixed teams' },
+];
+const MODE_HELP = {
+  rotating: 'Classic — a new partner every round, points are yours alone.',
+  mixed: 'Mixicano — every pair has one player from each group (e.g. one woman & one man). Points stay individual.',
+  fixed: 'Team americano — enter pairs as teams; partners never change.',
+};
+
 function americanoSetup(mode) {
   const state = {
     step: 0,
     names: [],
+    groups: [], // parallel to names; used in mixed mode
+    partnerMode: 'rotating',
     name: defaultName(mode),
     pointsPerMatch: 21,
     scoringMode: 'split',
@@ -70,24 +97,59 @@ function americanoSetup(mode) {
 
   const root = h('div');
   const render = () => {
-    const maxCourts = Math.max(1, Math.floor(state.names.length / 4));
+    const pm = state.partnerMode;
+    const n = state.names.length;
+    const nA = state.groups.filter((g) => g === 'a').length;
+    const nB = n - nA;
+    const maxCourts = Math.max(1,
+      pm === 'fixed' ? Math.floor(n / 2) :
+      pm === 'mixed' ? Math.floor(Math.min(nA, nB) / 2) :
+      Math.floor(n / 4));
     const courts = state.courts == null ? maxCourts : clamp(state.courts, 1, maxCourts);
-    const capacity = Math.min(courts, maxCourts) * 4;
-    const resting = state.names.length - capacity;
+    const onCourt = courts * (pm === 'fixed' ? 2 : 4);
+    const resting = pm === 'mixed'
+      ? (nA - courts * 2) + (nB - courts * 2)
+      : n - (pm === 'fixed' ? courts * 2 : Math.min(onCourt, n - (n % 4)));
+
+    const canContinue =
+      pm === 'fixed' ? n >= 2 :
+      pm === 'mixed' ? (nA >= 2 && nB >= 2) :
+      n >= 4;
+
+    const capacityHint = () => {
+      if (pm === 'fixed') {
+        return `${plural(n, 'team')} → up to ${plural(Math.floor(n / 2), 'court')}` +
+          (n % 2 ? ', 1 team resting each round' : '');
+      }
+      if (pm === 'mixed') {
+        const mc = Math.floor(Math.min(nA, nB) / 2);
+        return `${nA} + ${nB} across the groups → up to ${plural(mc, 'court')}` +
+          (mc < 1 ? ' — need at least 2 in each group' : '');
+      }
+      return `${plural(n, 'player')} → up to ${plural(Math.floor(n / 4), 'court')}` +
+        (n % 4 ? `, ${n % 4} resting each round` : ' — everybody plays every round');
+    };
 
     const stepPlayers = h('div', { class: 'stack' },
-      h('div', { class: 'section-title' }, ic('users', 15), 'Who is playing?'),
+      h('div', { class: 'section-title' }, ic('shuffle', 15), 'Partners'),
+      segmented(PARTNER_MODES, pm, (v) => { state.partnerMode = v; render(); }),
+      h('p', { class: 'sheet-sub' }, MODE_HELP[pm]),
+      pm === 'mixed'
+        ? h('div', { class: 'hintbar' }, ic('users', 17),
+            h('span', null, 'Tap a name to move it between the two groups — dots show who is in which.'))
+        : null,
+      h('div', { class: 'section-title' }, ic('users', 15), pm === 'fixed' ? 'Teams' : 'Who is playing?'),
       rosterEditor({
-        placeholder: 'Player name…', names: state.names, min: 4, entity: 'player',
+        placeholder: pm === 'fixed' ? 'Team name (e.g. Ana & Ben)…' : 'Player name…',
+        names: state.names,
+        groups: pm === 'mixed' ? state.groups : null,
+        min: pm === 'fixed' ? 2 : 4,
+        entity: pm === 'fixed' ? 'team' : 'player',
         onChange: () => render(),
       }),
-      state.names.length >= 4
-        ? h('div', { class: 'hintbar' }, ic('ball', 18),
-            h('span', null, `${plural(state.names.length, 'player')} → up to ${plural(maxCourts, 'court')}` +
-              (state.names.length % 4 ? `, ${state.names.length % 4} resting each round` : ' — everybody plays every round')))
-        : null,
+      n >= 2 ? h('div', { class: 'hintbar' }, ic('ball', 18), h('span', null, capacityHint())) : null,
       h('button', {
-        class: 'btn primary', disabled: state.names.length < 4,
+        class: 'btn primary', disabled: !canContinue,
         onclick: () => { state.step = 1; render(); window.scrollTo(0, 0); },
       }, 'Continue', ic('arrowR', 20)),
     );
@@ -124,7 +186,8 @@ function americanoSetup(mode) {
       h('div', { class: 'card' },
         settingRow('Courts', stepper(courts, {
           min: 1, max: maxCourts, onChange: (v) => { state.courts = v; render(); },
-        }), `${plural(capacity, 'player')} on court${resting > 0 ? `, ${resting} resting` : ''}`),
+        }), (pm === 'fixed' ? `${plural(courts * 2, 'team')} on court` : `${plural(onCourt, 'player')} on court`) +
+           (resting > 0 ? `, ${resting} resting` : '')),
         settingRow('Rounds', stepper(state.plannedRounds, {
           min: 1, max: 50, onChange: (v) => { state.plannedRounds = v; },
         }), 'You can add more rounds any time')),
@@ -139,10 +202,14 @@ function americanoSetup(mode) {
         settings: {
           pointsPerMatch: state.pointsPerMatch,
           scoringMode: state.scoringMode,
+          partnerMode: state.partnerMode,
           courts,
           plannedRounds: state.plannedRounds,
         },
-        players: state.names.map((n) => ({ id: uid(), name: n, active: true, joinedRound: 1, pointsAdjust: 0 })),
+        players: state.names.map((nm, i) => ({
+          id: uid(), name: nm, active: true, joinedRound: 1, pointsAdjust: 0,
+          group: state.partnerMode === 'mixed' ? state.groups[i] : null,
+        })),
         rounds: [],
         mexicanoPattern: 0,
       };

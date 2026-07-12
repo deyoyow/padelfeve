@@ -6,10 +6,11 @@ import { updateSession, deleteSession, refresh } from '../store.js';
 import {
   activePlayers, maxCourts, matchDone, roundComplete, currentRound, playStats,
   appendNextRound, reshuffleCurrentRound, standings, averagePoints, addLatePlayer,
+  partnerMode, groupCounts,
 } from '../engine/americano.js';
 import {
   header, bottomNav, scoreSheet, confirmSheet, promptSheet, openSheet,
-  stepper, settingRow, toast, segmented,
+  stepper, settingRow, toast, segmented, shareText,
 } from './components.js';
 
 // Per-session UI state that survives re-renders.
@@ -37,9 +38,10 @@ export function playView(session) {
     ui.tab === 'options' ? optionsTab(session) :
     playTab(session, ui);
 
+  const pmLabel = { mixed: ' · mixed pairs', fixed: ' · fixed teams' }[partnerMode(session)] || '';
   return h('div', null,
     header(session.name, {
-      sub: `${session.type === 'mexicano' ? 'Mexicano' : 'Americano'} · ${session.settings.scoringMode === 'split' ? 'split' : 'first to'} ${session.settings.pointsPerMatch} pts`,
+      sub: `${session.type === 'mexicano' ? 'Mexicano' : 'Americano'}${pmLabel} · ${session.settings.scoringMode === 'split' ? 'split' : 'first to'} ${session.settings.pointsPerMatch} pts`,
       back: () => { location.hash = ''; },
     }),
     h('div', { class: 'main stack' }, body),
@@ -58,7 +60,7 @@ function playTab(session, ui) {
   const name = nameOf(session);
   if (!session.rounds.length) {
     return h('div', { class: 'empty' }, ic('users', 34),
-      'Not enough active players to build a round — you need at least 4.',
+      `Not enough active ${partnerMode(session) === 'fixed' ? 'teams' : 'players'} to build a round — you need ${minimumLabel(session)}.`,
       h('div', { style: { marginTop: '14px' } },
         h('button', { class: 'btn', onclick: () => { ui.tab = 'players'; rerender(session); } }, 'Manage players')));
   }
@@ -125,11 +127,11 @@ function courtCard(session, round, m) {
       h('div', { class: 'ct-name' }, `Court ${m.court}`),
       scored ? h('span', { class: 'winner-mark' }, ic('check', 18)) : h('span', { class: 'badge grey' }, 'tap to score')),
     h('div', { class: 'ct-body' },
-      h('div', { class: 'team' }, h('span', { class: 'tp' + (aWin ? ' winner-mark' : '') }, name(m.a[0])), h('span', { class: 'tp' + (aWin ? ' winner-mark' : '') }, name(m.a[1]))),
+      h('div', { class: 'team' }, m.a.map((id) => h('span', { class: 'tp' + (aWin ? ' winner-mark' : '') }, name(id)))),
       scored
         ? h('div', { class: 'score-pill' }, String(m.scoreA), h('span', { class: 'sep' }, ':'), String(m.scoreB))
         : h('div', { class: 'score-pill empty' }, '– : –'),
-      h('div', { class: 'team right' }, h('span', { class: 'tp' + (bWin ? ' winner-mark' : '') }, name(m.b[0])), h('span', { class: 'tp' + (bWin ? ' winner-mark' : '') }, name(m.b[1])))));
+      h('div', { class: 'team right' }, m.b.map((id) => h('span', { class: 'tp' + (bWin ? ' winner-mark' : '') }, name(id))))));
 }
 
 function openScore(session, m) {
@@ -143,8 +145,8 @@ function openScore(session, m) {
   scoreSheet({
     title: `Court ${m.court}`,
     sub: scoringMode === 'split' ? `Every point counts — the two scores add up to ${target}.` : `First team to ${target} wins.`,
-    nameA: `${name(m.a[0])} & ${name(m.a[1])}`,
-    nameB: `${name(m.b[0])} & ${name(m.b[1])}`,
+    nameA: m.a.map(name).join(' & '),
+    nameB: m.b.map(name).join(' & '),
     scoreA: m.scoreA, scoreB: m.scoreB,
     mode: scoringMode === 'split' ? 'split' : 'race',
     target,
@@ -164,10 +166,31 @@ function findMatch(session, id) {
   return null;
 }
 
+// Human description of the minimum roster this session needs on court.
+function minimumLabel(session) {
+  const mode = partnerMode(session);
+  if (mode === 'fixed') return '2 teams';
+  if (mode === 'mixed') return '2 players in each group';
+  return '4 players';
+}
+
+// Would the session still be able to field a round without `p` active?
+function canBench(session, p) {
+  if (!p.active) return true;
+  const act = activePlayers(session).filter((x) => x.id !== p.id);
+  const mode = partnerMode(session);
+  if (mode === 'fixed') return act.length >= 2;
+  if (mode === 'mixed') {
+    return act.filter((x) => x.group === 'a').length >= 2 &&
+           act.filter((x) => x.group === 'b').length >= 2;
+  }
+  return act.length >= 4;
+}
+
 function nextRound(session, ui) {
   let round = null;
   updateSession(session.id, (s) => { round = appendNextRound(s); });
-  if (!round) { toast('You need at least 4 active players'); return; }
+  if (!round) { toast(`You need at least ${minimumLabel(session)}`); return; }
   ui.round = null;
   vibrate(10);
   window.scrollTo(0, 0);
@@ -216,9 +239,19 @@ function standingsTab(session) {
   return [
     h('div', { class: 'section-title' }, ic('podium', 15), 'Leaderboard'),
     ...rows.map((r) => standRow(r)),
+    h('button', { class: 'btn', onclick: () => shareStandings(session) }, ic('arrowR', 19), 'Share standings'),
     h('p', { style: { color: 'var(--faint)', fontSize: '12.5px', textAlign: 'center' } },
-      'Ranked by points, then wins, then point difference.'),
+      'Ranked by points, then point difference, then wins.'),
   ];
+}
+
+function shareStandings(session) {
+  const rows = standings(session);
+  const played = session.rounds.filter(roundComplete).length;
+  const medal = (rk) => (rk === 1 ? '🥇' : rk === 2 ? '🥈' : rk === 3 ? '🥉' : ` ${rk}.`);
+  const lines = rows.map((r) =>
+    `${medal(r.rank)} ${r.player.name} — ${r.points} pts (${r.wins}W, ${r.diff > 0 ? '+' : ''}${r.diff})`);
+  shareText(`🎾 ${session.name}\n${session.status === 'done' ? 'Final standings' : `Standings after ${played} round${played === 1 ? '' : 's'}`}\n\n${lines.join('\n')}\n\n— scored with PadelFeve`);
 }
 
 function standRow(r) {
@@ -233,12 +266,14 @@ function standRow(r) {
 
 function playersTab(session) {
   const stats = playStats(session);
+  const mode = partnerMode(session);
+  const entity = mode === 'fixed' ? 'Teams' : 'Players';
   return [
-    h('div', { class: 'section-title' }, ic('users', 15), `Players · ${activePlayers(session).length} active`),
+    h('div', { class: 'section-title' }, ic('users', 15), `${entity} · ${activePlayers(session).length} active`),
     ...session.players.map((p) => {
       const st = stats[p.id];
-      return h('div', { class: 'plist-row' + (p.active ? '' : ' off') },
-        h('div', { class: 'av' }, initials(p.name)),
+      return h('div', { class: 'plist-row' + (p.active ? '' : ' off') + (mode === 'mixed' ? ` grp-${p.group}` : '') },
+        h('div', { class: 'av' }, mode === 'mixed' ? h('span', { class: 'gdot' }) : null, initials(p.name)),
         h('div', { class: 'pn' }, p.name,
           h('small', null,
             `${st.points} pts · ${plural(st.played, 'game')}` +
@@ -251,13 +286,13 @@ function playersTab(session) {
             ? h('button', { 'aria-label': `Remove ${p.name}`, onclick: () => removePlayer(session, p) }, ic('trash', 18))
             : null));
     }),
-    h('button', { class: 'btn', onclick: () => lateJoinSheet(session) }, ic('userPlus', 20), 'Add player'),
+    h('button', { class: 'btn', onclick: () => lateJoinSheet(session) }, ic('userPlus', 20), mode === 'fixed' ? 'Add team' : 'Add player'),
     h('div', { class: 'hintbar' }, ic('clock', 17),
       h('span', null, 'Late arrivals join from the next round. To slot them in immediately, reshuffle the current round.')),
   ];
 }
 
-const initials = (name) => name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+const initials = (name) => name.split(/\s+/).filter((w) => /\w/.test(w)).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
 
 function renamePlayer(session, p) {
   promptSheet({ title: 'Rename player', value: p.name }, (name) =>
@@ -269,7 +304,7 @@ function renamePlayer(session, p) {
 
 function togglePlayer(session, p) {
   const wasActive = p.active; // the store mutates in place — capture first
-  if (wasActive && activePlayers(session).length <= 4) { toast('You need 4 active players'); return; }
+  if (!canBench(session, p)) { toast(`You need ${minimumLabel(session)}`); return; }
   updateSession(session.id, (s) => {
     const pl = s.players.find((x) => x.id === p.id);
     if (pl) pl.active = !pl.active;
@@ -278,8 +313,8 @@ function togglePlayer(session, p) {
 }
 
 function removePlayer(session, p) {
-  if (p.active && activePlayers(session).length <= 4) {
-    toast('Add a replacement first — you need 4 active players');
+  if (!canBench(session, p)) {
+    toast(`Add a replacement first — you need ${minimumLabel(session)}`);
     return;
   }
   const round = currentRound(session);
@@ -300,30 +335,47 @@ function removePlayer(session, p) {
 }
 
 function lateJoinSheet(session) {
+  const mode = partnerMode(session);
   openSheet((sheet, close) => {
     const avg = averagePoints(session);
     let startMode = 'zero';
-    const input = h('input', { class: 'input', placeholder: 'Player name…', maxlength: 24, autocapitalize: 'words' });
-    const seg = segmented([
+    let group = null;
+    if (mode === 'mixed') {
+      const { a, b } = groupCounts(session);
+      group = a <= b ? 'a' : 'b'; // default to the smaller group
+    }
+    const entity = mode === 'fixed' ? 'team' : 'player';
+    const input = h('input', {
+      class: 'input',
+      placeholder: mode === 'fixed' ? 'Team name (e.g. Ana & Ben)…' : 'Player name…',
+      maxlength: 24, autocapitalize: 'words',
+    });
+    const startSeg = segmented([
       { value: 'zero', label: 'Start at 0' },
       { value: 'avg', label: `Start at ${avg} (avg)` },
     ], startMode, (v) => { startMode = v; });
+    const groupSeg = mode === 'mixed'
+      ? segmented([
+          { value: 'a', label: 'Group A' },
+          { value: 'b', label: 'Group B' },
+        ], group, (v) => { group = v; })
+      : null;
     const add = () => {
       const name = input.value.trim();
       if (!name) return;
       if (session.players.some((p) => p.name.toLowerCase() === name.toLowerCase())) { toast('That name is already in'); return; }
       close();
-      updateSession(session.id, (s) => { addLatePlayer(s, name, startMode === 'avg' ? avg : 0); });
+      updateSession(session.id, (s) => { addLatePlayer(s, name, startMode === 'avg' ? avg : 0, group); });
       toast(`${name} joins from round ${session.rounds.length + 1}`);
     };
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') add(); });
     sheet.append(
-      h('h3', null, 'Add player'),
+      h('h3', null, `Add ${entity}`),
       h('p', { class: 'sheet-sub' }, 'Joining late? Give them the average score so they still race for the podium.'),
-      h('div', { class: 'stack', style: { marginTop: '14px' } }, input, avg > 0 ? seg : null),
+      h('div', { class: 'stack', style: { marginTop: '14px' } }, input, groupSeg, avg > 0 ? startSeg : null),
       h('div', { class: 'btn-row', style: { marginTop: '14px' } },
         h('button', { class: 'btn ghost', onclick: close }, 'Cancel'),
-        h('button', { class: 'btn primary', onclick: add }, 'Add player')));
+        h('button', { class: 'btn primary', onclick: add }, `Add ${entity}`)));
     setTimeout(() => input.focus(), 80);
   });
 }
@@ -380,6 +432,7 @@ function podiumView(session) {
         h('div', { class: 'pts' }, String(r.points), h('small', null, 'pts')))),
       rows.length > 3 ? h('div', { class: 'section-title' }, 'The rest') : null,
       ...rows.slice(3).map((r) => standRow(r)),
+      h('button', { class: 'btn', onclick: () => shareStandings(session) }, ic('arrowR', 19), 'Share results'),
       h('div', { class: 'btn-row', style: { marginTop: '8px' } },
         h('button', { class: 'btn ghost', onclick: () => updateSession(session.id, (s) => { s.status = 'live'; }) }, 'Reopen'),
         h('button', { class: 'btn primary', onclick: () => { location.hash = ''; } }, 'Done'))));

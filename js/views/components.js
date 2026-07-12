@@ -67,6 +67,17 @@ export function toast(msg) {
   setTimeout(() => el.remove(), 2200);
 }
 
+// Share via the native sheet (iOS/Android); fall back to the clipboard.
+export function shareText(text) {
+  if (navigator.share) {
+    navigator.share({ text }).catch(() => { /* user dismissed */ });
+  } else if (navigator.clipboard?.writeText) {
+    navigator.clipboard.writeText(text).then(() => toast('Copied to clipboard'));
+  } else {
+    toast('Sharing is not available here');
+  }
+}
+
 // ----------------------------------------------------------------- inputs
 
 export function stepper(value, { min = 0, max = 99, onChange, suffix }) {
