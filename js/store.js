@@ -26,10 +26,23 @@ export function subscribe(fn) {
   return () => listeners.delete(fn);
 }
 
-function emit() {
-  persist();
+// Re-render without touching storage (pure UI state changed).
+export function refresh() {
   listeners.forEach((fn) => fn(state));
 }
+
+function emit() {
+  persist();
+  refresh();
+}
+
+// Another tab or the installed PWA wrote new state — adopt it instead of
+// clobbering it with our stale snapshot on the next save.
+window.addEventListener('storage', (e) => {
+  if (e.key !== KEY) return;
+  state = load();
+  refresh();
+});
 
 export function getState() { return state; }
 

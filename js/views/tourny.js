@@ -1,7 +1,7 @@
 // Live tournament session: group stage, knockout bracket, teams, options.
 import { h, plural } from '../util.js';
 import { ic } from '../icons.js';
-import { updateSession, deleteSession } from '../store.js';
+import { updateSession, deleteSession, refresh } from '../store.js';
 import {
   teamById, groupTable, allGroupsDone, groupsOverallRanking,
   koWinner, recomputeBracket, koFinal, roundLabel, hasDownstreamResults,
@@ -44,8 +44,8 @@ export function tournamentView(session) {
     bottomNav(tabs, ui.tab, (t) => { ui.tab = t; rerender(session); }));
 }
 
-function rerender(session) {
-  updateSession(session.id, () => {});
+function rerender() {
+  refresh();
 }
 
 const tName = (session) => (id) => (id ? (teamById(session, id)?.name || '?') : null);

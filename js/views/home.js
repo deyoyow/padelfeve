@@ -41,7 +41,7 @@ export function homeView() {
   const done = sessions.filter((s) => s.status === 'done');
 
   return h('div', null,
-    h('div', { class: 'main no-nav stack' },
+    h('div', { class: 'main no-nav safe-top stack' },
       h('div', { class: 'hero' },
         h('div', { class: 'mark' }, ic('flame', 46)),
         h('h1', null, 'Padel', h('em', null, 'Feve')),

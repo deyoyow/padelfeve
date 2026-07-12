@@ -82,13 +82,21 @@ export function allGroupsDone(session) {
     session.groups.every((g) => g.matches.every((m) => m.scoreA != null && m.scoreB != null));
 }
 
+// Cross-group comparisons must be per-match: unequal group sizes mean
+// unequal match counts, so raw totals would favour the bigger group.
+const perMatch = (row, key) => (row.played ? row[key] / row.played : 0);
+const crossGroupCompare = (a, b) =>
+  perMatch(b, 'pts') - perMatch(a, 'pts') ||
+  perMatch(b, 'diff') - perMatch(a, 'diff') ||
+  perMatch(b, 'pf') - perMatch(a, 'pf');
+
 // Final cross-group ranking when the tournament is groups-only.
 export function groupsOverallRanking(session) {
   const rows = [];
   for (const g of session.groups) {
     for (const r of groupTable(session, g)) rows.push({ ...r, group: g });
   }
-  rows.sort((a, b) => a.pos - b.pos || b.pts - a.pts || b.diff - a.diff || b.pf - a.pf);
+  rows.sort((a, b) => a.pos - b.pos || crossGroupCompare(a, b));
   return rows;
 }
 
@@ -137,8 +145,10 @@ export function buildKnockout(seeds, { thirdPlace = false } = {}) {
 
 export function koWinner(m) {
   if (!m) return null;
-  if (m.a && !m.b) return m.a;
-  if (m.b && !m.a) return m.b;
+  // Only a genuine first-round bye is a walkover. In later rounds an empty
+  // slot means "feeder match not decided yet", never an auto-advance.
+  if (m.bye) return m.a || m.b;
+  if (!m.a || !m.b) return null;
   if (m.scoreA == null || m.scoreB == null) return null;
   if (m.scoreA === m.scoreB) return null; // KO ties are invalid; UI prevents them
   return m.scoreA > m.scoreB ? m.a : m.b;
@@ -222,7 +232,7 @@ export function qualifiers(session) {
     const tier = tables
       .map(({ group, rows }) => rows[pos] && { teamId: rows[pos].team.id, groupId: group.id, ...rows[pos] })
       .filter(Boolean)
-      .sort((a, b) => b.pts - a.pts || b.diff - a.diff || b.pf - a.pf);
+      .sort(crossGroupCompare);
     tiers.push(tier.map((t) => t.teamId));
     seeds.push(...tier.map((t) => t.teamId));
   }

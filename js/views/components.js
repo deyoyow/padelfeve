@@ -133,6 +133,7 @@ export function scoreSheet({ title, sub, nameA, nameB, scoreA, scoreB, mode, tar
     const errEl = h('p', { class: 'sheet-sub', style: { color: 'var(--danger)', minHeight: '20px', textAlign: 'center', marginTop: '4px' } });
 
     function validate() {
+      if (mode === 'split' && a + b !== target) return `Scores must add up to ${target}`;
       if (mode === 'race') {
         const hi = Math.max(a, b), lo = Math.min(a, b);
         if (hi !== target) return `Winner needs exactly ${target} points`;
@@ -209,7 +210,7 @@ export function scoreSheet({ title, sub, nameA, nameB, scoreA, scoreB, mode, tar
 // Simple one-field text prompt in a sheet.
 export function promptSheet({ title, sub, value = '', placeholder = '', yes = 'Save' }, onSave) {
   openSheet((sheet, close) => {
-    const input = h('input', { class: 'input', value, placeholder, autocomplete: 'off', maxlength: 24 });
+    const input = h('input', { class: 'input', value, placeholder, autocomplete: 'off', maxlength: 32 });
     const submit = () => {
       const v = input.value.trim();
       if (!v) return;

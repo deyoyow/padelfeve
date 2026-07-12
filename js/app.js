@@ -36,8 +36,8 @@ window.addEventListener('hashchange', () => {
 subscribe(render);
 render();
 
-// Offline support.
-if ('serviceWorker' in navigator && location.protocol === 'https:') {
+// Offline support (secure contexts only — https or localhost dev).
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js').catch(() => { /* offline still optional */ });
   });

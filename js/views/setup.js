@@ -35,8 +35,9 @@ function rosterEditor({ placeholder, names, onChange, min, entity }) {
       names.push(name);
       onChange();
       render();
-      // keep typing flow going
-      setTimeout(() => wrap.querySelector('input')?.focus(), 30);
+      // Keep the typing flow going. onChange re-renders the whole step, so
+      // look the fresh input up in the document — `wrap` may be detached.
+      setTimeout(() => document.querySelector('.input-row input')?.focus(), 30);
     };
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } });
     wrap.replaceChildren(

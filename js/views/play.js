@@ -2,7 +2,7 @@
 // (late joiners welcome), options. Tabs live in a bottom nav.
 import { h, plural, vibrate } from '../util.js';
 import { ic } from '../icons.js';
-import { updateSession, deleteSession } from '../store.js';
+import { updateSession, deleteSession, refresh } from '../store.js';
 import {
   activePlayers, maxCourts, matchDone, roundComplete, currentRound, playStats,
   appendNextRound, reshuffleCurrentRound, standings, averagePoints, addLatePlayer,
@@ -48,8 +48,8 @@ export function playView(session) {
 }
 
 // Force a re-render without a data change.
-function rerender(session) {
-  updateSession(session.id, () => {});
+function rerender() {
+  refresh();
 }
 
 // ------------------------------------------------------------------- play
@@ -135,21 +135,26 @@ function courtCard(session, round, m) {
 function openScore(session, m) {
   const name = nameOf(session);
   const { scoringMode, pointsPerMatch } = session.settings;
+  // A match keeps the target it was scored to, so changing "points per
+  // match" mid-session never blocks or rewrites old results.
+  const target = m.target ?? (matchDone(m)
+    ? (scoringMode === 'split' ? m.scoreA + m.scoreB : Math.max(m.scoreA, m.scoreB))
+    : pointsPerMatch);
   scoreSheet({
     title: `Court ${m.court}`,
-    sub: scoringMode === 'split' ? `Every point counts — the two scores add up to ${pointsPerMatch}.` : `First team to ${pointsPerMatch} wins.`,
+    sub: scoringMode === 'split' ? `Every point counts — the two scores add up to ${target}.` : `First team to ${target} wins.`,
     nameA: `${name(m.a[0])} & ${name(m.a[1])}`,
     nameB: `${name(m.b[0])} & ${name(m.b[1])}`,
     scoreA: m.scoreA, scoreB: m.scoreB,
     mode: scoringMode === 'split' ? 'split' : 'race',
-    target: pointsPerMatch,
+    target,
     onSave: (a, b) => updateSession(session.id, (s) => {
       const match = findMatch(s, m.id);
-      if (match) { match.scoreA = a; match.scoreB = b; }
+      if (match) { match.scoreA = a; match.scoreB = b; match.target = target; }
     }),
     onClear: () => updateSession(session.id, (s) => {
       const match = findMatch(s, m.id);
-      if (match) { match.scoreA = null; match.scoreB = null; }
+      if (match) { match.scoreA = null; match.scoreB = null; match.target = null; }
     }),
   });
 }
@@ -160,7 +165,9 @@ function findMatch(session, id) {
 }
 
 function nextRound(session, ui) {
-  updateSession(session.id, (s) => { appendNextRound(s); });
+  let round = null;
+  updateSession(session.id, (s) => { round = appendNextRound(s); });
+  if (!round) { toast('You need at least 4 active players'); return; }
   ui.round = null;
   vibrate(10);
   window.scrollTo(0, 0);
@@ -261,25 +268,34 @@ function renamePlayer(session, p) {
 }
 
 function togglePlayer(session, p) {
-  const active = activePlayers(session).length;
-  if (p.active && active <= 4) { toast('You need 4 active players'); return; }
+  const wasActive = p.active; // the store mutates in place — capture first
+  if (wasActive && activePlayers(session).length <= 4) { toast('You need 4 active players'); return; }
   updateSession(session.id, (s) => {
     const pl = s.players.find((x) => x.id === p.id);
     if (pl) pl.active = !pl.active;
   });
-  toast(p.active ? `${p.name} sits out from next round` : `${p.name} is back in`);
+  toast(wasActive ? `${p.name} sits out from next round` : `${p.name} is back in`);
 }
 
 function removePlayer(session, p) {
+  if (p.active && activePlayers(session).length <= 4) {
+    toast('Add a replacement first — you need 4 active players');
+    return;
+  }
+  const round = currentRound(session);
+  const inMatch = !!round && round.matches.some((m) => [...m.a, ...m.b].includes(p.id));
+  if (inMatch && round.matches.some(matchDone)) {
+    toast('This round already has scores — reshuffle it first');
+    return;
+  }
   confirmSheet({ title: `Remove ${p.name}?`, body: 'They have not played yet, so nothing is lost.', yes: 'Remove', danger: true },
     () => updateSession(session.id, (s) => {
       s.players = s.players.filter((x) => x.id !== p.id);
-      // If they were scheduled in the still-unplayed current round, rebuild it.
-      const round = currentRound(s);
-      if (round && !round.matches.some(matchDone) &&
-          (round.matches.some((m) => [...m.a, ...m.b].includes(p.id)) || round.resting.includes(p.id))) {
-        reshuffleCurrentRound(s);
-      }
+      const r = currentRound(s);
+      if (!r) return;
+      r.resting = r.resting.filter((id) => id !== p.id);
+      // If they held a court spot in the unplayed current round, rebuild it.
+      if (inMatch) reshuffleCurrentRound(s);
     }));
 }
 

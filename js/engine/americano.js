@@ -101,11 +101,12 @@ function pickPlaying(session) {
   };
 }
 
-// The three ways a group of four [w,x,y,z] can split into two teams.
+// The three ways a group of four can split into two teams. Order matters
+// for Mexicano: index 0 is the classic 1&4 vs 2&3 split used by default.
 const SPLITS = [
-  [0, 1, 2, 3],
-  [0, 2, 1, 3],
   [0, 3, 1, 2],
+  [0, 2, 1, 3],
+  [0, 1, 2, 3],
 ];
 
 // Americano: search random arrangements, keep the one that repeats
@@ -140,15 +141,13 @@ function pairAmericano(session, playing) {
 // Mexicano: court 1 gets the top four of the standings, court 2 the next
 // four, and so on. Within a court the default split is 1&4 vs 2&3.
 function pairMexicano(session, playing) {
-  const stats = playStats(session);
   const anyScored = session.rounds.some((r) => r.matches.some(matchDone));
   if (!anyScored) return pairAmericano(session, playing); // round 1: balanced random
 
-  const ranked = shuffle(playing).sort((a, b) => {
-    const sa = stats[a.id], sb = stats[b.id];
-    if (sb.points !== sa.points) return sb.points - sa.points;
-    return sa.played - sb.played;
-  });
+  // Seed courts in exactly the order the leaderboard shows, so "court 1
+  // takes the top four" is literally true even on point ties.
+  const pos = new Map(standings(session).map((r, i) => [r.player.id, i]));
+  const ranked = playing.slice().sort((a, b) => pos.get(a.id) - pos.get(b.id));
   const split = SPLITS[(session.mexicanoPattern || 0) % SPLITS.length];
   const matches = [];
   for (let i = 0; i < ranked.length; i += 4) {
@@ -182,20 +181,36 @@ export function appendNextRound(session) {
 export function reshuffleCurrentRound(session) {
   const last = currentRound(session);
   if (!last) return null;
-  if (session.type === 'mexicano') {
+  session.rounds.pop();
+  // Cycle the split pattern only when the regenerated round is actually
+  // ranked — round-1 reshuffles are random and never read the pattern.
+  if (session.type === 'mexicano' && session.rounds.some((r) => r.matches.some(matchDone))) {
     session.mexicanoPattern = ((session.mexicanoPattern || 0) + 1) % SPLITS.length;
   }
-  session.rounds.pop();
   const round = generateRound(session, last.n);
-  if (round) session.rounds.push(round);
-  else session.rounds.push(last); // safety: never lose a round
+  if (round) {
+    session.rounds.push(round);
+    // A late joiner slotted in via reshuffle really joins THIS round.
+    const ids = new Set([...round.resting, ...round.matches.flatMap((m) => [...m.a, ...m.b])]);
+    for (const p of session.players) {
+      if (ids.has(p.id) && p.joinedRound > round.n) p.joinedRound = round.n;
+    }
+  } else {
+    session.rounds.push(last); // safety: never lose a round
+  }
   return round;
 }
 
 // Ranked standings. Points first, then wins, then point difference.
+// A late joiner's starting bonus counts toward points but NOT toward the
+// point-difference tiebreak — diff reflects on-court play only.
 export function standings(session) {
   const stats = playStats(session);
-  const rows = session.players.map((p) => ({ player: p, ...stats[p.id], diff: stats[p.id].points - stats[p.id].against }));
+  const rows = session.players.map((p) => ({
+    player: p,
+    ...stats[p.id],
+    diff: stats[p.id].points - (p.pointsAdjust || 0) - stats[p.id].against,
+  }));
   rows.sort((a, b) =>
     b.points - a.points || b.wins - a.wins || b.diff - a.diff || a.player.name.localeCompare(b.player.name));
   let rank = 0, prevKey = null;
