@@ -78,7 +78,7 @@ const PARTNER_MODES = [
 ];
 const MODE_HELP = {
   rotating: 'Classic — a new partner every round, points are yours alone.',
-  mixed: 'Mixicano — every pair has one player from each group (e.g. one woman & one man). Points stay individual.',
+  mixed: 'Mixicano — every pair is one woman + one man (or any two groups you define below). Points stay individual.',
   fixed: 'Team americano — enter pairs as teams; partners never change.',
 };
 
@@ -87,6 +87,7 @@ function americanoSetup(mode) {
     step: 0,
     names: [],
     groups: [], // parallel to names; used in mixed mode
+    groupNames: { a: 'Women', b: 'Men' }, // renamable — level mixes work too
     partnerMode: 'rotating',
     name: defaultName(mode),
     pointsPerMatch: 21,
@@ -123,8 +124,8 @@ function americanoSetup(mode) {
       }
       if (pm === 'mixed') {
         const mc = Math.floor(Math.min(nA, nB) / 2);
-        return `${nA} + ${nB} across the groups → up to ${plural(mc, 'court')}` +
-          (mc < 1 ? ' — need at least 2 in each group' : '');
+        return `${state.groupNames.a} ${nA} · ${state.groupNames.b} ${nB} → up to ${plural(mc, 'court')}` +
+          (mc < 1 ? ` — need at least 2 in each group` : '');
       }
       return `${plural(n, 'player')} → up to ${plural(Math.floor(n / 4), 'court')}` +
         (n % 4 ? `, ${n % 4} resting each round` : ' — everybody plays every round');
@@ -135,8 +136,21 @@ function americanoSetup(mode) {
       segmented(PARTNER_MODES, pm, (v) => { state.partnerMode = v; render(); }),
       h('p', { class: 'sheet-sub' }, MODE_HELP[pm]),
       pm === 'mixed'
+        ? h('div', { class: 'grp-names' },
+            h('div', { class: 'grp-name-field grp-a' }, h('span', { class: 'gdot' }),
+              h('input', {
+                class: 'input', value: state.groupNames.a, maxlength: 14, 'aria-label': 'First group name',
+                oninput: (e) => { state.groupNames.a = e.target.value.trim() || 'Group A'; },
+              })),
+            h('div', { class: 'grp-name-field grp-b' }, h('span', { class: 'gdot' }),
+              h('input', {
+                class: 'input', value: state.groupNames.b, maxlength: 14, 'aria-label': 'Second group name',
+                oninput: (e) => { state.groupNames.b = e.target.value.trim() || 'Group B'; },
+              })))
+        : null,
+      pm === 'mixed'
         ? h('div', { class: 'hintbar' }, ic('users', 17),
-            h('span', null, 'Tap a name to move it between the two groups — dots show who is in which.'))
+            h('span', null, `Every pair gets one ${state.groupNames.a.toLowerCase()} and one ${state.groupNames.b.toLowerCase()} player. Tap a name to switch its group — rename the groups above if yours differ.`))
         : null,
       h('div', { class: 'section-title' }, ic('users', 15), pm === 'fixed' ? 'Teams' : 'Who is playing?'),
       rosterEditor({
@@ -203,6 +217,7 @@ function americanoSetup(mode) {
           pointsPerMatch: state.pointsPerMatch,
           scoringMode: state.scoringMode,
           partnerMode: state.partnerMode,
+          groupNames: state.partnerMode === 'mixed' ? { ...state.groupNames } : null,
           courts,
           plannedRounds: state.plannedRounds,
         },

@@ -277,6 +277,7 @@ function playersTab(session) {
         h('div', { class: 'pn' }, p.name,
           h('small', null,
             `${st.points} pts · ${plural(st.played, 'game')}` +
+            (mode === 'mixed' && p.group ? ` · ${(session.settings.groupNames || { a: 'Group A', b: 'Group B' })[p.group]}` : '') +
             (p.joinedRound > 1 ? ` · joined R${p.joinedRound}` : '') +
             (p.active ? '' : ' · sitting out'))),
         h('div', { class: 'act' },
@@ -354,10 +355,11 @@ function lateJoinSheet(session) {
       { value: 'zero', label: 'Start at 0' },
       { value: 'avg', label: `Start at ${avg} (avg)` },
     ], startMode, (v) => { startMode = v; });
+    const gn = session.settings.groupNames || { a: 'Group A', b: 'Group B' };
     const groupSeg = mode === 'mixed'
       ? segmented([
-          { value: 'a', label: 'Group A' },
-          { value: 'b', label: 'Group B' },
+          { value: 'a', label: gn.a },
+          { value: 'b', label: gn.b },
         ], group, (v) => { group = v; })
       : null;
     const add = () => {

@@ -1,5 +1,5 @@
 // Cache-first app shell so PadelFeve works courtside without signal.
-const CACHE = 'padelfeve-v2';
+const CACHE = 'padelfeve-v3';
 const SHELL = [
   './',
   './index.html',

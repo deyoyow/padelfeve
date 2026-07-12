@@ -12,8 +12,9 @@ modern phone.
   court 1 takes the top four (1&4 vs 2&3), court 2 the next four, and so on.
 - **Three partner modes** for both formats:
   - *Rotating* — the classic, everyone partners everyone
-  - *Mixed pairs (Mixicano)* — tag players into two groups (e.g. women/men,
-    or pros/beginners); every pair gets one player from each group while
+  - *Mixed pairs (Mixicano)* — players are divided into two groups,
+    **Women / Men by default** (rename them for level mixes like
+    pros/beginners); every pair gets one player from each group while
     scoring stays individual
   - *Fixed teams* — enter pairs as teams; partners never change
     (team americano / team mexicano)

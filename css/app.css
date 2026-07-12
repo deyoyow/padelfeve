@@ -180,6 +180,10 @@ svg.ic { display: block; }
 .grp-a .gdot { background: var(--cyan); }
 .grp-b .gdot { background: var(--gold); }
 .grp-tap { display: inline-flex; align-items: center; gap: 7px; font: inherit; color: inherit; }
+.grp-names { display: flex; gap: 9px; }
+.grp-name-field { flex: 1; display: flex; align-items: center; gap: 9px; min-width: 0; }
+.grp-name-field .gdot { flex: none; }
+.grp-name-field .input { min-height: 46px; font-size: 15px; }
 .plist-row .av .gdot { position: absolute; right: -2px; bottom: -2px; border: 2px solid var(--card); width: 12px; height: 12px; }
 .plist-row .av { position: relative; }
 
